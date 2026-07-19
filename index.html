@@ -1,0 +1,3672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foreclosure Browser - All NJ Counties</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg: #09090b;
+  --sidebar: #0f0f12;
+  --panel: #18181b;
+  --accent: #6366f1;
+  --accent-hover: #818cf8;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --text-tertiary: #71717a;
+  --row-hover: rgba(99, 102, 241, 0.08);
+  --row-alt: rgba(255, 255, 255, 0.015);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-hover: rgba(255, 255, 255, 0.12);
+  --sidebar-width: 288px;
+  --detail-width: 400px;
+  --gold: #fbbf24;
+  --green: #34d399;
+  --red: #f87171;
+  --radius: 8px;
+}
+
+html, body {
+  height: 100%;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Loading overlay */
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  transition: opacity 0.4s ease;
+}
+
+#loading-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loading-spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid rgba(99, 102, 241, 0.2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-text {
+  margin-top: 18px;
+  font-size: 16px;
+  color: var(--muted);
+  letter-spacing: 0.5px;
+}
+
+.loading-subtext {
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgba(170, 170, 170, 0.6);
+}
+
+/* Main layout */
+.app-layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  grid-template-rows: 1fr 7px 1fr;
+  height: 100vh;
+  gap: 0;
+}
+
+.app-layout.detail-open {
+  grid-template-columns: var(--sidebar-width) 1fr var(--detail-width);
+}
+
+/* Sidebar */
+.sidebar {
+  grid-row: 1 / 4;
+  grid-column: 1;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  padding: 20px 16px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: linear-gradient(180deg, rgba(99, 102, 241, 0.06) 0%, transparent 100%);
+}
+
+.sidebar-header h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin-bottom: 4px;
+  background: linear-gradient(135deg, #fafafa 0%, #a1a1aa 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.sidebar-header .subtitle {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.sidebar-header .subtitle span {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sidebar-filters {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+}
+
+.sidebar-filters::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-filters::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-filters::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+}
+
+.filter-section {
+  margin-bottom: 18px;
+}
+
+.filter-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  margin-bottom: 8px;
+  display: block;
+}
+
+/* County checkboxes */
+.county-filters-dynamic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.county-filters-dynamic::-webkit-scrollbar {
+  width: 4px;
+}
+
+.county-filters-dynamic::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+}
+
+.county-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  background: var(--panel);
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 11px;
+  transition: background 0.15s;
+  user-select: none;
+}
+
+.county-check:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.county-check input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+.county-check .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Search input */
+.search-input {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.search-input::placeholder {
+  color: rgba(170, 170, 170, 0.5);
+}
+
+/* Date/number inputs */
+.date-row {
+  display: flex;
+  gap: 8px;
+}
+
+.date-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.date-field label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.date-input {
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  color-scheme: dark;
+  transition: border-color 0.2s;
+}
+
+.date-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+/* Select inputs */
+.filter-select {
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.filter-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+/* Property class checkboxes */
+.prop-class-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.prop-class-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: var(--panel);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  user-select: none;
+}
+
+.prop-class-item input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 12px;
+  height: 12px;
+  cursor: pointer;
+}
+
+/* City filter */
+.city-filter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.city-toggle-btn {
+  font-size: 11px;
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 0;
+  font-weight: 500;
+}
+
+.city-toggle-btn:hover {
+  text-decoration: underline;
+}
+
+.city-search {
+  width: 100%;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  margin-bottom: 6px;
+  transition: border-color 0.2s;
+}
+
+.city-search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.city-search::placeholder {
+  color: rgba(170, 170, 170, 0.4);
+}
+
+.city-checklist {
+  max-height: 140px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+  padding: 4px;
+}
+
+.city-checklist::-webkit-scrollbar {
+  width: 4px;
+}
+
+.city-checklist::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+}
+
+.city-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  user-select: none;
+  transition: background 0.1s;
+}
+
+.city-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.city-item input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.city-item .city-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.city-item .city-count {
+  font-size: 10px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 1px 6px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+/* Clear button */
+.clear-btn {
+  width: 100%;
+  padding: 8px;
+  background: transparent;
+  border: 1px solid var(--border-hover);
+  color: var(--muted);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.02em;
+}
+
+.clear-btn:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+/* Stats */
+.sidebar-stats {
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.stats-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  margin-bottom: 8px;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.stat-row .stat-label {
+  color: var(--muted);
+}
+
+.stat-row .stat-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-row .stat-value.accent {
+  color: var(--accent);
+}
+
+.stat-bar {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 2px;
+  margin-top: 8px;
+  overflow: hidden;
+  display: flex;
+}
+
+.stat-bar > div {
+  transition: width 0.3s ease;
+  height: 100%;
+}
+
+/* Resize handle between map and table */
+.resize-handle {
+  grid-row: 2;
+  grid-column: 2;
+  height: 7px;
+  background: var(--border);
+  cursor: row-resize;
+  position: relative;
+  z-index: 6;
+  transition: background 0.15s;
+}
+
+.resize-handle:hover,
+.resize-handle.dragging {
+  background: var(--accent);
+}
+
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.resize-handle:hover::after,
+.resize-handle.dragging::after {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+/* Map */
+.map-container {
+  grid-row: 1;
+  grid-column: 2;
+  position: relative;
+  min-height: 100px;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+}
+
+/* Map controls overlay */
+.map-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+}
+
+.map-ctrl-btn {
+  padding: 6px 12px;
+  background: rgba(9, 9, 11, 0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+  font-weight: 500;
+}
+
+.map-ctrl-btn:hover, .map-ctrl-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Table */
+.table-container {
+  grid-row: 3;
+  grid-column: 2;
+  overflow: auto;
+  position: relative;
+  min-height: 80px;
+}
+
+.table-container::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.table-container::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+.table-container::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+
+.table-container::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  table-layout: auto;
+}
+
+thead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+thead th {
+  background: var(--panel);
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  border-bottom: 1px solid var(--border-hover);
+  transition: color 0.15s;
+  position: relative;
+}
+
+thead th:hover {
+  color: var(--text);
+}
+
+thead th.sorted-asc::after,
+thead th.sorted-desc::after {
+  margin-left: 4px;
+  font-size: 10px;
+  color: var(--accent);
+}
+
+thead th.sorted-asc::after { content: '\25B2'; }
+thead th.sorted-desc::after { content: '\25BC'; }
+
+tbody tr {
+  cursor: pointer;
+  transition: background 0.1s;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+tbody tr:nth-child(even) {
+  background: var(--row-alt);
+}
+
+tbody tr:hover {
+  background: var(--row-hover);
+}
+
+tbody tr.active-row {
+  background: rgba(99, 102, 241, 0.1) !important;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+tbody td {
+  padding: 8px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+tbody td.county-cell {
+  font-weight: 600;
+  font-size: 11px;
+}
+
+tbody td .detail-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.7;
+  transition: opacity 0.15s;
+}
+
+tbody td .detail-link:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.equity-positive { color: var(--green); }
+.equity-negative { color: var(--red); }
+
+.no-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.no-results-icon {
+  font-size: 36px;
+  margin-bottom: 12px;
+  opacity: 0.3;
+}
+
+.no-results-text {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.no-results-hint {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+/* ---- Detail Panel ---- */
+.detail-panel {
+  grid-row: 1 / -1;
+  grid-column: 3;
+  background: var(--sidebar);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  display: none;
+  flex-direction: column;
+}
+
+.detail-panel.open {
+  display: flex;
+  animation: panelSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes panelSlideIn {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.detail-panel::-webkit-scrollbar {
+  width: 5px;
+}
+
+.detail-panel::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+}
+
+.detail-close {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: rgba(15, 15, 18, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.detail-close-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: all 0.15s;
+  line-height: 1;
+}
+
+.detail-close-btn:hover {
+  color: var(--text);
+  background: rgba(255,255,255,0.08);
+}
+
+.detail-close-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.detail-content {
+  padding: 16px;
+}
+
+.detail-section {
+  margin-bottom: 20px;
+}
+
+.detail-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail-address {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  margin-bottom: 4px;
+}
+
+.detail-city {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.detail-badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.detail-badge {
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.detail-badge.sheriff { background: rgba(255,255,255,0.08); color: var(--muted); }
+.detail-badge.sale-date { background: rgba(255,255,255,0.08); color: var(--text); }
+
+/* Financial section */
+.detail-financial {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fin-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.fin-card.full-width {
+  grid-column: 1 / -1;
+}
+
+.fin-card-label {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.fin-card-value {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-card-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* Equity bar */
+.equity-bar-container {
+  margin-top: 8px;
+}
+
+.equity-bar {
+  height: 8px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.equity-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+
+.equity-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+/* Property details */
+.detail-props {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.detail-prop {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+
+.detail-prop-label {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.detail-prop-value {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* Street View */
+.streetview-container {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(0,0,0,0.3);
+  min-height: 180px;
+  cursor: pointer;
+}
+
+.streetview-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+}
+
+.streetview-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 180px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.streetview-expand-hint {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  background: rgba(0,0,0,0.7);
+  color: #fff;
+  font-size: 10px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+/* Nearby places */
+.nearby-list {
+  list-style: none;
+}
+
+.nearby-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  font-size: 12px;
+}
+
+.nearby-item:last-child { border-bottom: none; }
+
+.nearby-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+  width: 20px;
+  text-align: center;
+}
+
+.nearby-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nearby-dist {
+  color: var(--muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.nearby-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.nearby-tab {
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 11px;
+  cursor: pointer;
+  color: var(--muted);
+  transition: all 0.15s;
+}
+
+.nearby-tab:hover, .nearby-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* External links */
+.ext-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ext-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s;
+}
+
+.ext-link:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-hover);
+}
+
+.ext-link-arrow {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Street View fullscreen modal */
+.sv-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: rgba(0,0,0,0.8);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.sv-modal.open {
+  display: flex;
+}
+
+.sv-modal-inner {
+  width: 90vw;
+  height: 75vh;
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+}
+
+.sv-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  background: rgba(0,0,0,0.7);
+  border: none;
+  color: #fff;
+  font-size: 24px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .app-layout {
+    grid-template-columns: var(--sidebar-width) 1fr;
+    grid-template-rows: 50vh 1fr;
+  }
+  .app-layout.detail-open {
+    grid-template-columns: var(--sidebar-width) 1fr;
+  }
+  .detail-panel {
+    position: fixed;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--detail-width);
+    z-index: 100;
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --sidebar-width: 240px;
+  }
+}
+
+/* Star / Favorites */
+.star-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0;
+  transition: color 0.15s, transform 0.15s;
+  color: rgba(170,170,170,0.35);
+}
+
+.star-btn:hover {
+  transform: scale(1.2);
+}
+
+.star-btn.starred {
+  color: var(--gold);
+}
+
+.starred-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.starred-filter input[type="checkbox"] {
+  accent-color: var(--gold);
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+/* Summary stats strip */
+.summary-strip {
+  display: flex;
+  gap: 0;
+  border-top: 1px solid rgba(99, 102, 241, 0.2);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex-shrink: 0;
+}
+
+.summary-card {
+  flex: 1;
+  padding: 8px 16px;
+  border-right: 1px solid var(--border);
+}
+
+.summary-card:last-child {
+  border-right: none;
+}
+
+.summary-card-label {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.summary-card-value {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-card-sub {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary-card.clickable {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.summary-card.clickable:hover {
+  background: rgba(99, 102, 241, 0.08);
+}
+
+/* Export button */
+.export-btn {
+  width: 100%;
+  padding: 7px 8px;
+  margin-top: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.3px;
+}
+
+.export-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Detail star btn */
+.detail-star-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: all 0.15s;
+  color: rgba(170,170,170,0.35);
+}
+
+.detail-star-btn:hover {
+  background: rgba(255,255,255,0.08);
+}
+
+.detail-star-btn.starred {
+  color: var(--gold);
+}
+
+/* AI Advisor */
+.gemini-btn {
+  width: 100%;
+  padding: 10px 16px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(139, 92, 246, 0.15) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  border-radius: 8px;
+  color: var(--accent-hover);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  letter-spacing: -0.01em;
+}
+
+.gemini-btn:hover {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.25) 0%, rgba(139, 92, 246, 0.25) 100%);
+  border-color: rgba(99, 102, 241, 0.5);
+  color: #fff;
+}
+
+.gemini-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gemini-btn .gemini-icon {
+  font-size: 16px;
+}
+
+.gemini-response {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.gemini-response h3 {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-hover);
+  margin: 14px 0 6px 0;
+}
+
+.gemini-response h3:first-child {
+  margin-top: 0;
+}
+
+.gemini-response p {
+  margin: 0 0 8px 0;
+}
+
+.gemini-response ul, .gemini-response ol {
+  margin: 0 0 8px 0;
+  padding-left: 18px;
+}
+
+.gemini-response li {
+  margin-bottom: 4px;
+}
+
+.gemini-response strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.gemini-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gemini-loading .dot-pulse {
+  display: flex;
+  gap: 4px;
+}
+
+.gemini-loading .dot-pulse span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: dotPulse 1.2s ease-in-out infinite;
+}
+
+.gemini-loading .dot-pulse span:nth-child(2) { animation-delay: 0.15s; }
+.gemini-loading .dot-pulse span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes dotPulse {
+  0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1); }
+}
+
+/* Sidebar collapse */
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: none;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  width: 100%;
+  flex-shrink: 0;
+  transition: color 0.15s;
+}
+
+.sidebar-toggle:hover {
+  color: var(--text);
+}
+
+.sidebar-toggle .chevron {
+  font-size: 12px;
+  transition: transform 0.2s ease;
+}
+
+.app-layout.sidebar-collapsed {
+  grid-template-columns: 48px 1fr;
+}
+
+.app-layout.sidebar-collapsed.detail-open {
+  grid-template-columns: 48px 1fr var(--detail-width);
+}
+
+.app-layout.sidebar-collapsed .sidebar {
+  overflow: hidden;
+}
+
+.app-layout.sidebar-collapsed .sidebar-header,
+.app-layout.sidebar-collapsed .sidebar-filters,
+.app-layout.sidebar-collapsed .sidebar-stats {
+  display: none;
+}
+
+.app-layout.sidebar-collapsed .sidebar-toggle {
+  padding: 0;
+  height: 100%;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  gap: 8px;
+}
+
+.app-layout.sidebar-collapsed .sidebar-toggle .chevron {
+  transform: rotate(180deg);
+}
+
+.app-layout.sidebar-collapsed .sidebar-toggle .toggle-label {
+  letter-spacing: 0.06em;
+}
+
+@media (max-width: 560px) {
+  .app-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 40vh 7px 1fr;
+  }
+
+  .app-layout.detail-open {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    grid-row: 1;
+    grid-column: 1;
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+
+  .map-container {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .resize-handle {
+    grid-row: 3;
+    grid-column: 1;
+  }
+
+  .table-container {
+    grid-row: 4;
+    grid-column: 1;
+  }
+
+  .detail-panel {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    z-index: 100;
+  }
+}
+</style>
+</head>
+<body>
+
+<div id="loading-overlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">Loading foreclosure data...</div>
+  <div class="loading-subtext">All NJ Counties</div>
+</div>
+
+<div class="app-layout" id="app-layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>Foreclosure Browser</h1>
+      <div class="subtitle">
+        Updated <span id="last-updated">--</span><br>
+        <span id="total-count">--</span> total listings
+      </div>
+    </div>
+
+    <div class="sidebar-filters">
+      <!-- Starred filter -->
+      <label class="starred-filter">
+        <input type="checkbox" id="starred-filter-cb">
+        Show starred only
+      </label>
+
+      <!-- County -->
+      <div class="filter-section">
+        <div class="city-filter-header">
+          <span class="filter-label" style="margin-bottom:0">County</span>
+          <button class="city-toggle-btn" id="county-toggle-btn">Deselect All</button>
+        </div>
+        <div class="county-filters-dynamic" id="county-filters"></div>
+      </div>
+
+      <!-- Search -->
+      <div class="filter-section">
+        <span class="filter-label">Search</span>
+        <input type="text" class="search-input" id="search-input" placeholder="Address, name, sheriff #...">
+      </div>
+
+      <!-- Date Range -->
+      <div class="filter-section">
+        <span class="filter-label">Sale Date Range</span>
+        <div class="date-row">
+          <div class="date-field">
+            <label for="date-from">From</label>
+            <input type="date" class="date-input" id="date-from">
+          </div>
+          <div class="date-field">
+            <label for="date-to">To</label>
+            <input type="date" class="date-input" id="date-to">
+          </div>
+        </div>
+      </div>
+
+      <!-- Min Bid Range -->
+      <div class="filter-section">
+        <span class="filter-label">Min Bid</span>
+        <div class="date-row">
+          <div class="date-field">
+            <label for="upset-min">Min $</label>
+            <input type="number" class="date-input" id="upset-min" placeholder="0" min="0" step="1000">
+          </div>
+          <div class="date-field">
+            <label for="upset-max">Max $</label>
+            <input type="number" class="date-input" id="upset-max" placeholder="Any" min="0" step="1000">
+          </div>
+        </div>
+      </div>
+
+      <!-- Est. Market Value Range -->
+      <div class="filter-section">
+        <span class="filter-label">Est. Market Value</span>
+        <div class="date-row">
+          <div class="date-field">
+            <label for="estvalue-min">Min $</label>
+            <input type="number" class="date-input" id="estvalue-min" placeholder="0" min="0" step="5000">
+          </div>
+          <div class="date-field">
+            <label for="estvalue-max">Max $</label>
+            <input type="number" class="date-input" id="estvalue-max" placeholder="Any" min="0" step="5000">
+          </div>
+        </div>
+      </div>
+
+      <!-- Upside Filter -->
+      <div class="filter-section">
+        <span class="filter-label">Upside</span>
+        <select class="filter-select" id="upside-filter">
+          <option value="all">All</option>
+          <option value="positive">Positive upside only</option>
+          <option value="negative">Underwater only</option>
+        </select>
+      </div>
+
+      <!-- Upside % Range -->
+      <div class="filter-section">
+        <span class="filter-label">Upside %</span>
+        <div class="date-row">
+          <div class="date-field">
+            <label for="upside-pct-min">Min %</label>
+            <input type="number" class="date-input" id="upside-pct-min" placeholder="Any" step="5">
+          </div>
+          <div class="date-field">
+            <label for="upside-pct-max">Max %</label>
+            <input type="number" class="date-input" id="upside-pct-max" placeholder="Any" step="5">
+          </div>
+        </div>
+      </div>
+
+      <!-- Lot Size -->
+      <div class="filter-section">
+        <span class="filter-label">Lot Size (acres)</span>
+        <div class="date-row">
+          <div class="date-field">
+            <label for="lot-min">Min</label>
+            <input type="number" class="date-input" id="lot-min" placeholder="0" min="0" step="0.1">
+          </div>
+          <div class="date-field">
+            <label for="lot-max">Max</label>
+            <input type="number" class="date-input" id="lot-max" placeholder="Any" min="0" step="0.1">
+          </div>
+        </div>
+      </div>
+
+      <!-- Year Built -->
+      <div class="filter-section">
+        <span class="filter-label">Year Built</span>
+        <div class="date-row">
+          <div class="date-field">
+            <label for="year-min">From</label>
+            <input type="number" class="date-input" id="year-min" placeholder="Any" min="1700" max="2030" step="1">
+          </div>
+          <div class="date-field">
+            <label for="year-max">To</label>
+            <input type="number" class="date-input" id="year-max" placeholder="Any" min="1700" max="2030" step="1">
+          </div>
+        </div>
+      </div>
+
+      <!-- Property Class -->
+      <div class="filter-section">
+        <span class="filter-label">Property Class</span>
+        <div class="prop-class-list" id="prop-class-list"></div>
+      </div>
+
+      <!-- City -->
+      <div class="filter-section">
+        <div class="city-filter-header">
+          <span class="filter-label" style="margin-bottom:0">City</span>
+          <button class="city-toggle-btn" id="city-toggle-btn">Deselect All</button>
+        </div>
+        <input type="text" class="city-search" id="city-search" placeholder="Filter cities...">
+        <div class="city-checklist" id="city-checklist"></div>
+      </div>
+
+      <!-- Clear -->
+      <div class="filter-section">
+        <button class="clear-btn" id="clear-btn">Clear All Filters</button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="sidebar-stats">
+      <div class="stats-title">Statistics</div>
+      <div class="stat-row">
+        <span class="stat-label">Showing</span>
+        <span class="stat-value accent" id="stat-showing">--</span>
+      </div>
+      <div id="stat-counties"></div>
+      <div class="stat-bar" id="stat-bar"></div>
+      <button class="export-btn" id="export-csv-btn">Export CSV</button>
+    </div>
+    <button class="sidebar-toggle" id="sidebar-toggle">
+      <span class="chevron">&#x276E;</span>
+      <span class="toggle-label">Filters</span>
+    </button>
+  </aside>
+
+  <!-- Map -->
+  <div class="map-container">
+    <div id="map"></div>
+    <div class="map-controls">
+      <button class="map-ctrl-btn active" data-type="roadmap">Road</button>
+      <button class="map-ctrl-btn" data-type="satellite">Satellite</button>
+      <button class="map-ctrl-btn" data-type="hybrid">Hybrid</button>
+      <button class="map-ctrl-btn" data-type="terrain">Terrain</button>
+    </div>
+  </div>
+
+  <!-- Resize Handle -->
+  <div class="resize-handle" id="resize-handle"></div>
+
+  <!-- Table -->
+  <div class="table-container" id="table-container">
+    <div class="summary-strip" id="summary-strip"></div>
+    <table id="listings-table">
+      <thead>
+        <tr>
+          <th data-key="favorite" style="width:32px;text-align:center;padding:10px 4px">&#9733;</th>
+          <th data-key="county">County</th>
+          <th data-key="address">Address</th>
+          <th data-key="propertyClass">Type</th>
+          <th data-key="upsetAmount">Min Bid</th>
+          <th data-key="estMarketValue">Est. Value</th>
+          <th data-key="potentialUpside">Upside</th>
+          <th data-key="upsidePct">Upside %</th>
+          <th data-key="saleDate">Sale</th>
+          <th data-key="daysUntilSale">Days</th>
+          <th data-key="lotSqFt">Lot</th>
+        </tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
+    <div class="no-results" id="no-results" style="display:none;">
+      <div class="no-results-icon">&#x1F50D;</div>
+      <div class="no-results-text">No listings match your filters</div>
+      <div class="no-results-hint">Try broadening your search or clearing filters</div>
+    </div>
+  </div>
+
+  <!-- Detail Panel -->
+  <div class="detail-panel" id="detail-panel">
+    <div class="detail-close">
+      <span class="detail-close-title">Property Details</span>
+      <div style="display:flex;align-items:center;gap:4px">
+        <button class="detail-star-btn" id="detail-star-btn" title="Toggle favorite">&#9734;</button>
+        <button class="detail-close-btn" id="detail-close-btn">&times;</button>
+      </div>
+    </div>
+    <div class="detail-content" id="detail-content"></div>
+  </div>
+</div>
+
+<!-- Street View Modal -->
+<div class="sv-modal" id="sv-modal">
+  <div class="sv-modal-inner" id="sv-modal-inner">
+    <button class="sv-modal-close" id="sv-modal-close">&times;</button>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // State
+  let allListings = [];
+  let filteredListings = [];
+  let sortKey = 'upsidePct';
+  let sortDir = 'desc';
+  let allCities = [];
+  let selectedCities = new Set();
+  let allPropertyClasses = [];
+  let selectedPropertyClasses = new Set();
+  let allCounties = [];
+  let selectedCounties = new Set();
+  let activeListingId = null;
+  let googleApiKey = '';
+  let geminiEnabled = false;
+  let favorites = new Set(JSON.parse(localStorage.getItem('fc-favorites') || '[]'));
+  let showStarredOnly = false;
+
+  function saveFavorites() {
+    localStorage.setItem('fc-favorites', JSON.stringify(Array.from(favorites)));
+  }
+
+  function toggleFavorite(id) {
+    if (favorites.has(id)) favorites.delete(id);
+    else favorites.add(id);
+    saveFavorites();
+    renderTable();
+    // Update detail panel star if open
+    const detailStar = document.getElementById('detail-star-btn');
+    if (detailStar && activeListingId === id) {
+      detailStar.classList.toggle('starred', favorites.has(id));
+      detailStar.textContent = favorites.has(id) ? '\u2605' : '\u2606';
+    }
+  }
+
+  // 17 distinct colors for counties
+  const COUNTY_COLORS = [
+    '#60a5fa', '#34d399', '#fb923c', '#a78bfa', '#f87171',
+    '#38bdf8', '#4ade80', '#f59e0b', '#c084fc', '#fbbf24',
+    '#22d3ee', '#86efac', '#e879f9', '#818cf8', '#facc15',
+    '#2dd4bf', '#f472b6',
+  ];
+  const countyColorMap = {}; // county name -> color
+
+  // 2025 NJ Director's Ratios (county-level averages)
+  const COUNTY_EQ_RATIOS = {
+    'Atlantic':    0.5810,
+    'Bergen':      0.7776,
+    'Burlington':  0.5941,
+    'Camden':      0.6666,
+    'Cape May':    0.5370,
+    'Cumberland':  0.7099,
+    'Essex':       0.7356,
+    'Gloucester':  0.6419,
+    'Hudson':      0.5930,
+    'Hunterdon':   0.7837,
+    'Middlesex':   0.5437,
+    'Monmouth':    0.9285,
+    'Morris':      0.7364,
+    'Ocean':       0.6420,
+    'Passaic':     0.5148,
+    'Salem':       0.7093,
+    'Union':       0.4759,
+  };
+
+  function getEstMarketValue(l) {
+    if (l.assessedTotal == null || !l.county) return null;
+    const ratio = COUNTY_EQ_RATIOS[l.county];
+    if (!ratio) return null;
+    return Math.round(l.assessedTotal / ratio);
+  }
+
+  function getPotentialUpside(l) {
+    const emv = getEstMarketValue(l);
+    if (emv == null || l.upsetAmount == null) return null;
+    return emv - l.upsetAmount;
+  }
+
+  function getUpsidePct(l) {
+    const upside = getPotentialUpside(l);
+    if (upside == null || l.upsetAmount == null || l.upsetAmount === 0) return null;
+    return (upside / l.upsetAmount) * 100;
+  }
+
+  function getDaysUntilSale(l) {
+    if (!l.saleDate) return null;
+    const sale = new Date(l.saleDate + 'T00:00:00');
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    return Math.ceil((sale - now) / (1000 * 60 * 60 * 24));
+  }
+
+  function abbreviateClass(cls) {
+    if (!cls) return '--';
+    const c = cls.toLowerCase();
+    if (c.includes('residential') || c.includes('res ')) return 'Resi';
+    if (c.includes('commercial') || c.includes('comm')) return 'Comm';
+    if (c.includes('vacant')) return 'Vacant';
+    if (c.includes('farm')) return 'Farm';
+    if (c.includes('industrial') || c.includes('indust')) return 'Indus';
+    if (c.includes('apartment')) return 'Apt';
+    return cls.length > 8 ? cls.slice(0, 7) + '.' : cls;
+  }
+
+  function decodeBuildingDesc(code) {
+    if (!code) return '--';
+    const upper = code.trim().toUpperCase();
+
+    // Exact matches
+    const exact = {
+      'CONDO': 'Condominium',
+      'BH': 'Bi-Level',
+      'BL': 'Bi-Level',
+      'FR HSE': 'Frame House',
+      'COMMON AREA': 'Common Area',
+      'TWHS': 'Townhouse',
+      'TH': 'Townhouse',
+      'TOWNHOUSE': 'Townhouse',
+      'DUPLEX': 'Duplex',
+      '2 FAMILY': '2-Family',
+      '3 FAMILY': '3-Family',
+      '4 FAMILY': '4-Family',
+      'MH': 'Mobile Home',
+      'MOBILE HOME': 'Mobile Home',
+      'VACANT LAND': 'Vacant Land',
+    };
+    if (exact[upper]) return exact[upper];
+
+    // Pattern-based
+    const parts = [];
+    let remaining = upper;
+
+    // Stories
+    const storyMatch = remaining.match(/^(\d+\.?\d*)\s*[-]?\s*/);
+    if (storyMatch) {
+      const n = storyMatch[1];
+      parts.push(n === '1' ? '1-Story' : n + '-Story');
+      remaining = remaining.slice(storyMatch[0].length);
+    }
+
+    // Tokenize rest by dash or known boundaries
+    const tokens = remaining.split(/[-\s]+/).filter(Boolean);
+    tokens.forEach(t => {
+      if (t === 'SF' || t === 'F') parts.push('Single Family');
+      else if (t === 'D') parts.push('Duplex');
+      else if (t === 'CL') parts.push('Colonial');
+      else if (t === 'R') parts.push('Ranch');
+      else if (t === 'SP') parts.push('Split-Level');
+      else if (t === 'SB' || t === 'B') parts.push('w/ Basement');
+      else if (/^(\d*)G$/.test(t)) {
+        const m = t.match(/^(\d*)G$/);
+        parts.push((m[1] || '1') + '-Car Garage');
+      } else if (/^(\d*)UG$/.test(t)) {
+        const m = t.match(/^(\d*)UG$/);
+        parts.push((m[1] || '1') + '-Car Underground Garage');
+      } else if (t === 'AG') parts.push('Attached Garage');
+      else if (t === 'DG') parts.push('Detached Garage');
+      else if (t === 'F2S' || t === '2F') parts.push('2-Family');
+      else if (!['S'].includes(t)) parts.push(t);
+    });
+
+    return parts.length > 0 ? parts.join(', ') : code;
+  }
+
+  function getMarkerColor(l) {
+    const pct = getUpsidePct(l);
+    if (pct == null) return '#52525b';
+    if (pct >= 50) return '#34d399';
+    if (pct >= 0) return '#fbbf24';
+    return '#f87171';
+  }
+
+  // Google Maps state
+  let gmap, infoWindow;
+  let markers = [];
+  let clustererInstance = null;
+  const markerMap = new Map(); // id -> marker
+
+  // DOM refs
+  const els = {
+    overlay: document.getElementById('loading-overlay'),
+    appLayout: document.getElementById('app-layout'),
+    lastUpdated: document.getElementById('last-updated'),
+    totalCount: document.getElementById('total-count'),
+    countyFilters: document.getElementById('county-filters'),
+    countyToggleBtn: document.getElementById('county-toggle-btn'),
+    searchInput: document.getElementById('search-input'),
+    dateFrom: document.getElementById('date-from'),
+    dateTo: document.getElementById('date-to'),
+    citySearch: document.getElementById('city-search'),
+    cityChecklist: document.getElementById('city-checklist'),
+    cityToggleBtn: document.getElementById('city-toggle-btn'),
+    upsetMin: document.getElementById('upset-min'),
+    upsetMax: document.getElementById('upset-max'),
+    estValueMin: document.getElementById('estvalue-min'),
+    estValueMax: document.getElementById('estvalue-max'),
+    upsideFilter: document.getElementById('upside-filter'),
+    upsidePctMin: document.getElementById('upside-pct-min'),
+    upsidePctMax: document.getElementById('upside-pct-max'),
+    lotMin: document.getElementById('lot-min'),
+    lotMax: document.getElementById('lot-max'),
+    yearMin: document.getElementById('year-min'),
+    yearMax: document.getElementById('year-max'),
+    propClassList: document.getElementById('prop-class-list'),
+    clearBtn: document.getElementById('clear-btn'),
+    tableBody: document.getElementById('table-body'),
+    tableContainer: document.getElementById('table-container'),
+    noResults: document.getElementById('no-results'),
+    statShowing: document.getElementById('stat-showing'),
+    statCounties: document.getElementById('stat-counties'),
+    statBar: document.getElementById('stat-bar'),
+    detailPanel: document.getElementById('detail-panel'),
+    detailContent: document.getElementById('detail-content'),
+    detailCloseBtn: document.getElementById('detail-close-btn'),
+    svModal: document.getElementById('sv-modal'),
+    svModalInner: document.getElementById('sv-modal-inner'),
+    svModalClose: document.getElementById('sv-modal-close'),
+  };
+
+  // --- Resize handle: drag to resize map/table split ---
+  (function initResizeHandle() {
+    const handle = document.getElementById('resize-handle');
+    const layout = els.appLayout;
+    if (!handle || !layout) return;
+
+    let dragging = false;
+    let startY = 0;
+    let startMapH = 0;
+    let startTableH = 0;
+
+    handle.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      dragging = true;
+      handle.classList.add('dragging');
+      document.body.style.cursor = 'row-resize';
+      document.body.style.userSelect = 'none';
+      startY = e.clientY;
+      const mapEl = layout.querySelector('.map-container');
+      const tableEl = layout.querySelector('.table-container');
+      startMapH = mapEl.getBoundingClientRect().height;
+      startTableH = tableEl.getBoundingClientRect().height;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const dy = e.clientY - startY;
+      const newMapH = Math.max(100, startMapH + dy);
+      const newTableH = Math.max(80, startTableH - dy);
+      layout.style.gridTemplateRows = `${newMapH}px 7px ${newTableH}px`;
+      // Notify Google Maps of resize
+      if (typeof google !== 'undefined' && gmap) {
+        google.maps.event.trigger(gmap, 'resize');
+      }
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    });
+  })();
+
+  // Dark map style for Google Maps
+  const DARK_STYLE = [
+    { elementType: "geometry", stylers: [{ color: "#141416" }] },
+    { elementType: "labels.text.fill", stylers: [{ color: "#8a8a96" }] },
+    { elementType: "labels.text.stroke", stylers: [{ color: "#0f0f12" }] },
+    { featureType: "administrative.country", elementType: "geometry.stroke", stylers: [{ color: "#3f3f46" }] },
+    { featureType: "administrative.land_parcel", elementType: "labels.text.fill", stylers: [{ color: "#52525b" }] },
+    { featureType: "administrative.province", elementType: "geometry.stroke", stylers: [{ color: "#3f3f46" }] },
+    { featureType: "landscape.man_made", elementType: "geometry.stroke", stylers: [{ color: "#27272a" }] },
+    { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#18181b" }] },
+    { featureType: "poi", elementType: "geometry", stylers: [{ color: "#1c1c1f" }] },
+    { featureType: "poi", elementType: "labels.text.fill", stylers: [{ color: "#71717a" }] },
+    { featureType: "poi", elementType: "labels.text.stroke", stylers: [{ color: "#141416" }] },
+    { featureType: "poi.park", elementType: "geometry.fill", stylers: [{ color: "#1a1f1a" }] },
+    { featureType: "poi.park", elementType: "labels.text.fill", stylers: [{ color: "#4a7a5a" }] },
+    { featureType: "road", elementType: "geometry", stylers: [{ color: "#27272a" }] },
+    { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#71717a" }] },
+    { featureType: "road", elementType: "labels.text.stroke", stylers: [{ color: "#141416" }] },
+    { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#2d2d33" }] },
+    { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#27272a" }] },
+    { featureType: "road.highway", elementType: "labels.text.fill", stylers: [{ color: "#a1a1aa" }] },
+    { featureType: "road.highway", elementType: "labels.text.stroke", stylers: [{ color: "#141416" }] },
+    { featureType: "transit", elementType: "labels.text.fill", stylers: [{ color: "#71717a" }] },
+    { featureType: "transit", elementType: "labels.text.stroke", stylers: [{ color: "#141416" }] },
+    { featureType: "transit.line", elementType: "geometry.fill", stylers: [{ color: "#1c1c1f" }] },
+    { featureType: "transit.station", elementType: "geometry", stylers: [{ color: "#27272a" }] },
+    { featureType: "water", elementType: "geometry", stylers: [{ color: "#09090b" }] },
+    { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#3f3f46" }] },
+  ];
+
+  // -----------------------------------------------------------------------
+  // Load config and Google Maps
+  // -----------------------------------------------------------------------
+  async function init() {
+    try {
+      const configResp = await fetch('/api/config');
+      const config = await configResp.json();
+      googleApiKey = config.googleApiKey || '';
+      geminiEnabled = Boolean(config.geminiEnabled);
+    } catch (e) {
+      console.warn('Could not load config, using fallback');
+    }
+
+    if (googleApiKey) {
+      await loadGoogleMaps(googleApiKey);
+    }
+
+    initMap();
+    bindEvents();
+    await loadData();
+  }
+
+  function loadGoogleMaps(key) {
+    return new Promise((resolve, reject) => {
+      if (window.google && window.google.maps) {
+        resolve();
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${key}&libraries=marker,geometry&callback=__gmInit&v=weekly`;
+      script.async = true;
+      script.defer = true;
+      window.__gmInit = () => {
+        delete window.__gmInit;
+        resolve();
+      };
+      script.onerror = () => reject(new Error('Failed to load Google Maps'));
+      document.head.appendChild(script);
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Map
+  // -----------------------------------------------------------------------
+  function initMap() {
+    if (!window.google || !window.google.maps) {
+      // Fallback: show a placeholder
+      document.getElementById('map').innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-tertiary);font-size:14px;">Map requires Google Maps API key</div>';
+      return;
+    }
+
+    gmap = new google.maps.Map(document.getElementById('map'), {
+      center: { lat: 40.1, lng: -74.7 },
+      zoom: 8,
+      styles: DARK_STYLE,
+      mapTypeId: 'roadmap',
+      mapTypeControl: false,
+      streetViewControl: false,
+      fullscreenControl: true,
+      zoomControl: true,
+    });
+
+    infoWindow = new google.maps.InfoWindow();
+
+    // Load MarkerClusterer
+    loadMarkerClusterer();
+  }
+
+  function loadMarkerClusterer() {
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js';
+    script.onload = () => {
+      // Re-render markers with clustering if data already loaded
+      if (filteredListings.length > 0) renderMap();
+    };
+    document.head.appendChild(script);
+  }
+
+  // Map type buttons
+  document.querySelectorAll('.map-ctrl-btn[data-type]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!gmap) return;
+      const type = btn.dataset.type;
+
+      // When switching to satellite/hybrid, remove the dark style
+      if (type === 'satellite' || type === 'hybrid' || type === 'terrain') {
+        gmap.setOptions({ styles: [] });
+      } else {
+        gmap.setOptions({ styles: DARK_STYLE });
+      }
+      gmap.setMapTypeId(type);
+
+      document.querySelectorAll('.map-ctrl-btn[data-type]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // Load data
+  // -----------------------------------------------------------------------
+  async function loadData() {
+    try {
+      const resp = await fetch('data.json');
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+
+      allListings = data.listings || [];
+
+      if (data.lastUpdated) {
+        const d = new Date(data.lastUpdated);
+        els.lastUpdated.textContent = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const ageDays = Math.floor((Date.now() - d.getTime()) / 86400000);
+        if (ageDays > 7) {
+          els.lastUpdated.textContent += ' (stale)';
+          els.lastUpdated.style.color = 'var(--red)';
+          els.lastUpdated.title = `This snapshot is ${ageDays} days old. Run python3 scraper.py to refresh it.`;
+        }
+      }
+      els.totalCount.textContent = allListings.length.toLocaleString();
+
+      // Build county list with colors
+      const countySet = new Set();
+      allListings.forEach(l => { if (l.county) countySet.add(l.county); });
+      allCounties = Array.from(countySet).sort();
+      allCounties.forEach((c, i) => {
+        selectedCounties.add(c);
+        countyColorMap[c] = COUNTY_COLORS[i % COUNTY_COLORS.length];
+      });
+      buildCountyChecklist();
+
+      // Build city list
+      const cityCount = {};
+      allListings.forEach(l => {
+        const c = l.city || 'Unknown';
+        cityCount[c] = (cityCount[c] || 0) + 1;
+      });
+      allCities = Object.keys(cityCount).sort();
+      allCities.forEach(c => selectedCities.add(c));
+      buildCityChecklist(cityCount);
+
+      // Build property class list
+      const propClasses = new Set();
+      allListings.forEach(l => {
+        if (l.propertyClass) propClasses.add(l.propertyClass);
+      });
+      allPropertyClasses = Array.from(propClasses).sort();
+      allPropertyClasses.forEach(c => selectedPropertyClasses.add(c));
+      allPropertyClasses.push('Unknown');
+      selectedPropertyClasses.add('Unknown');
+      buildPropertyClassList();
+
+      // Set date range defaults
+      const dates = allListings.map(l => l.saleDate).filter(Boolean).sort();
+      if (dates.length) {
+        els.dateFrom.value = dates[0];
+        els.dateTo.value = dates[dates.length - 1];
+      }
+
+      // Initial render
+      applyFilters();
+
+      // Hide loading
+      els.overlay.classList.add('hidden');
+      setTimeout(() => { els.overlay.style.display = 'none'; }, 400);
+
+    } catch (err) {
+      els.overlay.querySelector('.loading-text').textContent = 'Failed to load data';
+      els.overlay.querySelector('.loading-subtext').textContent = err.message;
+      els.overlay.querySelector('.loading-spinner').style.display = 'none';
+      console.error('Failed to load data.json:', err);
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // County checklist (dynamic)
+  // -----------------------------------------------------------------------
+  function buildCountyChecklist() {
+    const countyCounts = {};
+    allListings.forEach(l => {
+      const c = l.county || 'Unknown';
+      countyCounts[c] = (countyCounts[c] || 0) + 1;
+    });
+
+    els.countyFilters.innerHTML = allCounties.map(county => {
+      const color = countyColorMap[county] || '#888';
+      const count = countyCounts[county] || 0;
+      return `<label class="county-check" data-county="${esc(county)}">
+        <input type="checkbox" checked>
+        <span class="dot" style="background:${color}"></span>
+        ${esc(county)} <span style="color:var(--text-tertiary);font-size:10px;margin-left:2px">(${count})</span>
+      </label>`;
+    }).join('');
+
+    els.countyFilters.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const county = cb.closest('.county-check').dataset.county;
+        if (cb.checked) selectedCounties.add(county);
+        else selectedCounties.delete(county);
+        updateCountyToggleLabel();
+        applyFilters();
+      });
+    });
+  }
+
+  function updateCountyToggleLabel() {
+    const allSelected = allCounties.every(c => selectedCounties.has(c));
+    els.countyToggleBtn.textContent = allSelected ? 'Deselect All' : 'Select All';
+  }
+
+  // -----------------------------------------------------------------------
+  // City checklist
+  // -----------------------------------------------------------------------
+  function buildCityChecklist(cityCount) {
+    renderCityItems(cityCount || getCityCountsFromAll());
+  }
+
+  function getCityCountsFromAll() {
+    const cc = {};
+    allListings.forEach(l => {
+      const c = l.city || 'Unknown';
+      cc[c] = (cc[c] || 0) + 1;
+    });
+    return cc;
+  }
+
+  function renderCityItems(cityCount) {
+    const filter = els.citySearch.value.toLowerCase().trim();
+    const cities = allCities.filter(c => !filter || c.toLowerCase().includes(filter));
+
+    els.cityChecklist.innerHTML = cities.map(city => `
+      <label class="city-item" data-city="${city}">
+        <input type="checkbox" ${selectedCities.has(city) ? 'checked' : ''}>
+        <span class="city-name" title="${city}">${city}</span>
+        <span class="city-count">${cityCount[city] || 0}</span>
+      </label>
+    `).join('');
+
+    els.cityChecklist.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const city = cb.closest('.city-item').dataset.city;
+        if (cb.checked) selectedCities.add(city);
+        else selectedCities.delete(city);
+        updateCityToggleLabel();
+        applyFilters();
+      });
+    });
+  }
+
+  function updateCityToggleLabel() {
+    const allSelected = allCities.every(c => selectedCities.has(c));
+    els.cityToggleBtn.textContent = allSelected ? 'Deselect All' : 'Select All';
+  }
+
+  // -----------------------------------------------------------------------
+  // Property class checklist
+  // -----------------------------------------------------------------------
+  function buildPropertyClassList() {
+    els.propClassList.innerHTML = allPropertyClasses.map(cls => `
+      <label class="prop-class-item" data-cls="${esc(cls)}">
+        <input type="checkbox" checked>
+        ${esc(cls)}
+      </label>
+    `).join('');
+
+    els.propClassList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const cls = cb.closest('.prop-class-item').dataset.cls;
+        if (cb.checked) selectedPropertyClasses.add(cls);
+        else selectedPropertyClasses.delete(cls);
+        applyFilters();
+      });
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Filter logic
+  // -----------------------------------------------------------------------
+  function applyFilters() {
+    const search = els.searchInput.value.toLowerCase().trim();
+    const dateFrom = els.dateFrom.value;
+    const dateTo = els.dateTo.value;
+    const upsetMin = els.upsetMin.value ? parseFloat(els.upsetMin.value) : null;
+    const upsetMax = els.upsetMax.value ? parseFloat(els.upsetMax.value) : null;
+    const estValueMin = els.estValueMin.value ? parseFloat(els.estValueMin.value) : null;
+    const estValueMax = els.estValueMax.value ? parseFloat(els.estValueMax.value) : null;
+    const upsideFilter = els.upsideFilter.value;
+    const upsidePctMin = els.upsidePctMin.value !== '' ? parseFloat(els.upsidePctMin.value) : null;
+    const upsidePctMax = els.upsidePctMax.value !== '' ? parseFloat(els.upsidePctMax.value) : null;
+    const lotMin = els.lotMin.value ? parseFloat(els.lotMin.value) : null;
+    const lotMax = els.lotMax.value ? parseFloat(els.lotMax.value) : null;
+    const yearMin = els.yearMin.value ? parseInt(els.yearMin.value) : null;
+    const yearMax = els.yearMax.value ? parseInt(els.yearMax.value) : null;
+
+    filteredListings = allListings.filter(l => {
+      // Starred filter
+      if (showStarredOnly && !favorites.has(l.id)) return false;
+
+      // County
+      if (!selectedCounties.has(l.county)) return false;
+
+      // City
+      if (!selectedCities.has(l.city || 'Unknown')) return false;
+
+      // Date
+      if (dateFrom && l.saleDate < dateFrom) return false;
+      if (dateTo && l.saleDate > dateTo) return false;
+
+      // Upset amount
+      if (upsetMin !== null || upsetMax !== null) {
+        const amt = l.upsetAmount;
+        if (amt == null) return false;
+        if (upsetMin !== null && amt < upsetMin) return false;
+        if (upsetMax !== null && amt > upsetMax) return false;
+      }
+
+      // Est. Market Value
+      if (estValueMin !== null || estValueMax !== null) {
+        const val = getEstMarketValue(l);
+        if (val == null) return false;
+        if (estValueMin !== null && val < estValueMin) return false;
+        if (estValueMax !== null && val > estValueMax) return false;
+      }
+
+      // Upside
+      if (upsideFilter === 'positive') {
+        const up = getPotentialUpside(l);
+        if (up == null || up < 0) return false;
+      } else if (upsideFilter === 'negative') {
+        const up = getPotentialUpside(l);
+        if (up == null || up >= 0) return false;
+      }
+
+      // Upside %
+      if (upsidePctMin !== null || upsidePctMax !== null) {
+        const pct = getUpsidePct(l);
+        if (pct == null) return false;
+        if (upsidePctMin !== null && pct < upsidePctMin) return false;
+        if (upsidePctMax !== null && pct > upsidePctMax) return false;
+      }
+
+      // Lot size (in acres)
+      if (lotMin !== null || lotMax !== null) {
+        const sqft = l.lotSqFt;
+        if (sqft == null) return false;
+        const acres = sqft / 43560;
+        if (lotMin !== null && acres < lotMin) return false;
+        if (lotMax !== null && acres > lotMax) return false;
+      }
+
+      // Year built
+      if (yearMin !== null || yearMax !== null) {
+        const yr = l.yearBuilt;
+        if (yr == null) return false;
+        if (yearMin !== null && yr < yearMin) return false;
+        if (yearMax !== null && yr > yearMax) return false;
+      }
+
+      // Property class
+      const pClass = l.propertyClass || 'Unknown';
+      if (!selectedPropertyClasses.has(pClass)) return false;
+
+      // Search
+      if (search) {
+        const haystack = [
+          l.plaintiff, l.defendant, l.address, l.sheriffNumber, l.city
+        ].join(' ').toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+
+      return true;
+    });
+
+    sortListings();
+    renderTable();
+    renderMap();
+    updateStats();
+    updateSummaryStrip();
+  }
+
+  function getSortValue(l, key) {
+    switch (key) {
+      case 'favorite':         return favorites.has(l.id) ? 0 : 1;
+      case 'estMarketValue':   return getEstMarketValue(l);
+      case 'potentialUpside':  return getPotentialUpside(l);
+      case 'upsidePct':        return getUpsidePct(l);
+      case 'daysUntilSale':    return getDaysUntilSale(l);
+      default:                 return l[key];
+    }
+  }
+
+  function sortListings() {
+    filteredListings.sort((a, b) => {
+      let av = getSortValue(a, sortKey);
+      let bv = getSortValue(b, sortKey);
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      if (typeof av === 'string') av = av.toLowerCase();
+      if (typeof bv === 'string') bv = bv.toLowerCase();
+      if (av < bv) return sortDir === 'asc' ? -1 : 1;
+      if (av > bv) return sortDir === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Render table
+  // -----------------------------------------------------------------------
+  function renderTable() {
+    if (filteredListings.length === 0) {
+      els.tableBody.innerHTML = '';
+      els.noResults.style.display = 'flex';
+      return;
+    }
+
+    els.noResults.style.display = 'none';
+
+    els.tableBody.innerHTML = filteredListings.map(l => {
+      const countyColor = countyColorMap[l.county] || '#888';
+      const isActive = l.id === activeListingId ? ' active-row' : '';
+      const upsetStr = l.upsetAmount != null ? '$' + fmtNum(l.upsetAmount) : '--';
+      const emv = getEstMarketValue(l);
+      const emvStr = emv != null ? '$' + fmtNum(emv) : '--';
+      const upside = getPotentialUpside(l);
+      let upsideStr = '--', upsideClass = '';
+      if (upside != null) {
+        upsideStr = (upside >= 0 ? '+$' : '-$') + fmtNum(Math.abs(upside));
+        upsideClass = upside >= 0 ? 'equity-positive' : 'equity-negative';
+      }
+      const pct = getUpsidePct(l);
+      let pctStr = '--', pctClass = '';
+      if (pct != null) {
+        pctStr = (pct >= 0 ? '+' : '') + Math.round(pct) + '%';
+        pctClass = pct >= 0 ? 'equity-positive' : 'equity-negative';
+      }
+      const saleParts = l.saleDate ? l.saleDate.split('-') : null;
+      const saleShort = saleParts ? `${saleParts[1]}/${saleParts[2]}` : '--';
+      const days = getDaysUntilSale(l);
+      let daysStr = '--', daysStyle = '';
+      if (days != null) {
+        daysStr = days + 'd';
+        if (days <= 7) daysStyle = 'color:var(--red);font-weight:700';
+        else if (days <= 21) daysStyle = 'color:var(--gold);font-weight:600';
+      }
+      const lotStr = l.lotSize || '--';
+      const typeStr = abbreviateClass(l.propertyClass);
+
+      const isFav = favorites.has(l.id);
+      const decoded = decodeBuildingDesc(l.buildingDesc);
+      const typeTitle = decoded !== (l.buildingDesc || '--') ? decoded : (l.propertyClass || '');
+
+      return `<tr data-id="${l.id}" class="${isActive}">
+        <td style="text-align:center;padding:8px 4px"><button class="star-btn${isFav ? ' starred' : ''}" data-fav-id="${l.id}" title="Toggle favorite">${isFav ? '\u2605' : '\u2606'}</button></td>
+        <td class="county-cell" style="color:${countyColor}">${esc(l.county)}</td>
+        <td title="${esc(l.address)}">${esc(l.address)}</td>
+        <td style="font-size:11px" title="${esc(typeTitle)}">${typeStr}</td>
+        <td style="font-weight:700;color:var(--gold);font-size:12px;white-space:nowrap">${upsetStr}</td>
+        <td style="font-weight:600;font-size:12px">${emvStr}</td>
+        <td class="${upsideClass}" style="font-weight:700;font-size:12px">${upsideStr}</td>
+        <td class="${pctClass}" style="font-weight:700;font-size:12px">${pctStr}</td>
+        <td style="font-size:11px">${saleShort}</td>
+        <td style="font-size:11px;${daysStyle}">${daysStr}</td>
+        <td style="font-size:11px">${lotStr}</td>
+      </tr>`;
+    }).join('');
+
+    // Star click events
+    els.tableBody.querySelectorAll('.star-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFavorite(btn.dataset.favId);
+      });
+    });
+
+    // Row click events
+    els.tableBody.querySelectorAll('tr').forEach(tr => {
+      tr.addEventListener('click', () => {
+        selectListing(tr.dataset.id, 'table');
+      });
+    });
+
+    // Update sort indicators
+    document.querySelectorAll('thead th').forEach(th => {
+      th.classList.remove('sorted-asc', 'sorted-desc');
+      if (th.dataset.key === sortKey) {
+        th.classList.add(sortDir === 'asc' ? 'sorted-asc' : 'sorted-desc');
+      }
+    });
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '--';
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return dateStr;
+    return `${parts[1]}/${parts[2]}/${parts[0]}`;
+  }
+
+  function fmtNum(n) {
+    return Math.round(n).toLocaleString('en-US');
+  }
+
+  function esc(str) {
+    if (!str) return '';
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // -----------------------------------------------------------------------
+  // Render map markers (Google Maps)
+  // -----------------------------------------------------------------------
+  function renderMap() {
+    if (!gmap) return;
+
+    // Clear existing markers
+    markers.forEach(m => m.setMap(null));
+    markers = [];
+    markerMap.clear();
+    if (clustererInstance) {
+      clustererInstance.clearMarkers();
+      clustererInstance = null;
+    }
+
+    const newMarkers = [];
+
+    filteredListings.forEach(l => {
+      if (l.lat == null || l.lng == null) return;
+
+      const mColor = getMarkerColor(l);
+      const marker = new google.maps.Marker({
+        position: { lat: l.lat, lng: l.lng },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          fillColor: mColor,
+          fillOpacity: 0.85,
+          strokeColor: '#fff',
+          strokeWeight: 1.5,
+          scale: 8,
+        },
+        title: l.address,
+      });
+
+      marker.addListener('click', () => {
+        showInfoWindow(l, marker);
+        selectListing(l.id, 'map');
+      });
+
+      markerMap.set(l.id, marker);
+      newMarkers.push(marker);
+    });
+
+    markers = newMarkers;
+
+    // Use MarkerClusterer if available
+    const mcLib = window.markerClusterer;
+    if (mcLib && newMarkers.length > 0) {
+      clustererInstance = new mcLib.MarkerClusterer({
+        map: gmap,
+        markers: newMarkers,
+        algorithm: new mcLib.SuperClusterAlgorithm({
+          maxZoom: 13,  // stop clustering at zoom 14+ (show individual pins)
+          radius: 80,   // smaller cluster radius = less aggressive grouping
+        }),
+        renderer: {
+          render: ({ count, position }) => {
+            return new google.maps.Marker({
+              position,
+              icon: {
+                path: google.maps.SymbolPath.CIRCLE,
+                fillColor: '#6366f1',
+                fillOpacity: 0.7,
+                strokeColor: '#818cf8',
+                strokeWeight: 2,
+                scale: Math.min(20, 10 + Math.log2(count) * 3),
+              },
+              label: {
+                text: String(count),
+                color: '#fff',
+                fontWeight: '700',
+                fontSize: '11px',
+              },
+              zIndex: Number(google.maps.Marker.MAX_ZINDEX) + count,
+            });
+          }
+        }
+      });
+    } else {
+      // No clustering — add directly
+      newMarkers.forEach(m => m.setMap(gmap));
+    }
+  }
+
+  function showInfoWindow(l, marker) {
+    if (!infoWindow) return;
+    const bidStr = l.upsetAmount != null ? '$' + fmtNum(l.upsetAmount) : 'N/A';
+    const emv = getEstMarketValue(l);
+    const emvStr = emv != null ? '$' + fmtNum(emv) : 'N/A';
+    const upside = getPotentialUpside(l);
+    let upsideStr = 'N/A';
+    let upsideColor = '#a1a1aa';
+    if (upside != null) {
+      upsideStr = (upside >= 0 ? '+$' : '-$') + fmtNum(Math.abs(upside));
+      upsideColor = upside >= 0 ? '#34d399' : '#f87171';
+    }
+    const days = getDaysUntilSale(l);
+    let daysStr = '--';
+    let daysColor = '#a1a1aa';
+    if (days != null) {
+      daysStr = days + ' days';
+      if (days <= 7) daysColor = '#f87171';
+      else if (days <= 21) daysColor = '#fbbf24';
+    }
+    const svThumb = l.lat && l.lng ? `<img src="/api/streetview?lat=${l.lat}&lng=${l.lng}&size=300x150" style="width:100%;height:auto;border-radius:8px;margin-bottom:10px;display:block" onerror="this.style.display='none'">` : '';
+
+    const html = `
+      <div style="font-family:'Inter',-apple-system,sans-serif;min-width:200px;max-width:280px">
+        ${svThumb}
+        <div style="font-weight:700;font-size:14px;margin-bottom:2px;letter-spacing:-0.01em">${esc(l.address)}</div>
+        <div style="color:#a1a1aa;font-size:12px;margin-bottom:10px">${esc(l.city)}, ${esc(l.state)} ${esc(l.zip)}</div>
+        <div style="display:flex;gap:6px;font-size:12px;margin-bottom:4px"><span style="color:#71717a;min-width:72px">Min Bid</span><span style="color:#fbbf24;font-weight:700">${bidStr}</span></div>
+        <div style="display:flex;gap:6px;font-size:12px;margin-bottom:4px"><span style="color:#71717a;min-width:72px">Est. Value</span><span style="font-weight:600">${emvStr}</span></div>
+        <div style="display:flex;gap:6px;font-size:12px;margin-bottom:4px"><span style="color:#71717a;min-width:72px">Upside</span><span style="color:${upsideColor};font-weight:700">${upsideStr}</span></div>
+        <div style="display:flex;gap:6px;font-size:12px;margin-bottom:4px"><span style="color:#71717a;min-width:72px">Sale in</span><span style="color:${daysColor};font-weight:600">${daysStr}</span></div>
+        ${l.lotSize ? `<div style="display:flex;gap:6px;font-size:12px;margin-bottom:4px"><span style="color:#71717a;min-width:72px">Lot</span><span>${l.lotSize}</span></div>` : ''}
+        <div style="margin-top:8px;font-size:9px;color:#52525b;line-height:1.4">Est. Value based on 2025 county avg. Director's Ratio. Not an appraisal.</div>
+        <div style="margin-top:10px"><a href="#" onclick="window.__openDetail('${l.id}');return false" style="color:#6366f1;font-size:12px;font-weight:600;text-decoration:none">Open Details &rarr;</a></div>
+      </div>
+    `;
+
+    infoWindow.setContent(html);
+    infoWindow.open(gmap, marker);
+  }
+
+  // Expose for popup onclick
+  window.__openDetail = function(id) {
+    selectListing(id, 'map');
+  };
+
+  // -----------------------------------------------------------------------
+  // Select listing / detail panel
+  // -----------------------------------------------------------------------
+  // Dedicated highlight marker — always sits on top, independent of clusters
+  let highlightPin = null;
+
+  function selectListing(id, source) {
+    activeListingId = id;
+
+    // Highlight table row
+    els.tableBody.querySelectorAll('tr').forEach(tr => {
+      tr.classList.toggle('active-row', tr.dataset.id === id);
+    });
+
+    const listing = allListings.find(l => l.id === id);
+    if (!listing || !listing.lat || !listing.lng) return;
+
+    // Open detail panel
+    openDetailPanel(listing);
+
+    if (gmap) {
+      // Remove old highlight pin
+      if (highlightPin) highlightPin.setMap(null);
+
+      // Create a big, visible highlight marker directly on the map
+      highlightPin = new google.maps.Marker({
+        position: { lat: listing.lat, lng: listing.lng },
+        map: gmap,
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          fillColor: '#6366f1',
+          fillOpacity: 1,
+          strokeColor: '#ffffff',
+          strokeWeight: 3,
+          scale: 14,
+        },
+        zIndex: 999999,
+        title: listing.address,
+      });
+
+      // Open info window on the highlight pin
+      highlightPin.addListener('click', () => {
+        showInfoWindow(listing, highlightPin);
+      });
+
+      if (source === 'table') {
+        gmap.panTo({ lat: listing.lat, lng: listing.lng });
+        gmap.setZoom(Math.max(gmap.getZoom(), 16));
+        showInfoWindow(listing, highlightPin);
+      }
+
+      if (source === 'map') {
+        const row = els.tableBody.querySelector(`tr[data-id="${id}"]`);
+        if (row) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Detail Panel
+  // -----------------------------------------------------------------------
+  function openDetailPanel(l) {
+    els.detailPanel.classList.add('open');
+    els.appLayout.classList.add('detail-open');
+
+    // Update detail star
+    const detailStar = document.getElementById('detail-star-btn');
+    if (detailStar) {
+      const isFav = favorites.has(l.id);
+      detailStar.classList.toggle('starred', isFav);
+      detailStar.textContent = isFav ? '\u2605' : '\u2606';
+      detailStar.onclick = () => {
+        toggleFavorite(l.id);
+      };
+    }
+
+    const bidStr = l.upsetAmount != null ? '$' + fmtNum(l.upsetAmount) : 'N/A';
+    const emv = getEstMarketValue(l);
+    const emvStr = emv != null ? '$' + fmtNum(emv) : 'N/A';
+    const upside = getPotentialUpside(l);
+    let upsideStr = 'N/A';
+    let upsideColor = 'var(--muted)';
+    if (upside != null) {
+      upsideStr = (upside >= 0 ? '+$' : '-$') + fmtNum(Math.abs(upside));
+      upsideColor = upside >= 0 ? 'var(--green)' : 'var(--red)';
+    }
+    const pct = getUpsidePct(l);
+    const pctStr = pct != null ? ((pct >= 0 ? '+' : '') + Math.round(pct) + '%') : '--';
+    const ratio = l.county ? COUNTY_EQ_RATIOS[l.county] : null;
+    const ratioStr = ratio ? (ratio * 100).toFixed(1) + '%' : '--';
+
+    // Visual bar: min bid vs est. market value
+    let dealBarHtml = '';
+    if (emv != null && l.upsetAmount != null) {
+      const maxVal = Math.max(emv, l.upsetAmount);
+      const bidPct = maxVal > 0 ? Math.min(100, (l.upsetAmount / maxVal) * 100) : 50;
+      const barColor = upside != null && upside >= 0 ? 'var(--green)' : 'var(--red)';
+      dealBarHtml = `
+        <div class="equity-bar-container">
+          <div class="equity-bar">
+            <div class="equity-bar-fill" style="width:${bidPct}%;background:var(--gold)"></div>
+          </div>
+          <div class="equity-bar-label">
+            <span>Min Bid: ${bidStr}</span>
+            <span>Est. Value: ${emvStr}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // Days until sale badge
+    const days = getDaysUntilSale(l);
+    let daysBadgeHtml = '';
+    if (days != null) {
+      let daysBg = 'rgba(255,255,255,0.08)';
+      let daysTextColor = 'var(--text)';
+      if (days <= 7) { daysBg = 'rgba(248,113,113,0.25)'; daysTextColor = 'var(--red)'; }
+      else if (days <= 21) { daysBg = 'rgba(232,197,71,0.2)'; daysTextColor = 'var(--gold)'; }
+      daysBadgeHtml = `<span class="detail-badge" style="background:${daysBg};color:${daysTextColor};font-weight:700">${days}d until sale</span>`;
+    }
+
+    // Tax assessment details
+    const assessedStr = l.assessedTotal != null ? '$' + fmtNum(l.assessedTotal) : 'N/A';
+    const landStr = l.assessedLand != null ? '$' + fmtNum(l.assessedLand) : '--';
+    const imprStr = l.assessedImprovement != null ? '$' + fmtNum(l.assessedImprovement) : '--';
+    const judgmentHtml = l.judgment != null
+      ? `<div class="fin-card">
+           <div class="fin-card-label">Court Judgment</div>
+           <div class="fin-card-value" style="font-size:15px">$${fmtNum(l.judgment)}</div>
+           <div class="fin-card-sub">Approx. mortgage balance</div>
+         </div>`
+      : '';
+
+    // County badge (dynamic color)
+    const countyBadgeColor = countyColorMap[l.county] || '#888';
+
+    // Street View image
+    const svImg = (l.lat && l.lng)
+      ? `<div class="streetview-container" onclick="window.__openStreetView(${l.lat},${l.lng})">
+           <img class="streetview-img" src="/api/streetview?lat=${l.lat}&lng=${l.lng}&size=640x400" onerror="this.parentElement.innerHTML='<div class=streetview-placeholder>No Street View available</div>'">
+           <div class="streetview-expand-hint">Click to expand</div>
+         </div>`
+      : '<div class="streetview-placeholder">No coordinates available</div>';
+
+    // External links
+    const addr = encodeURIComponent(`${l.address}, ${l.city}, NJ ${l.zip}`);
+    const civilViewLink = `/detail?county=${encodeURIComponent(l.county)}&sheriff=${encodeURIComponent(l.sheriffNumber)}`;
+    const zillowLink = `https://www.zillow.com/homes/${encodeURIComponent(l.address + ' ' + l.city + ' NJ ' + l.zip)}`;
+    const redfinLink = `https://www.redfin.com/search#query=${addr}`;
+    const femaLink = l.lat && l.lng ? `https://msc.fema.gov/portal/search?AddressQuery=${addr}#searchresultsanchor` : '#';
+    const countyTaxLink = `https://www.google.com/search?q=${encodeURIComponent(l.county + ' County NJ tax assessor records')}`;
+
+    els.detailContent.innerHTML = `
+      <!-- Header -->
+      <div class="detail-section">
+        <div class="detail-address">${esc(l.address)}</div>
+        <div class="detail-city">${esc(l.city)}, ${esc(l.state)} ${esc(l.zip)}</div>
+        <div class="detail-badges">
+          <span class="detail-badge" style="background:${countyBadgeColor}22;color:${countyBadgeColor}">${esc(l.county)} County</span>
+          <span class="detail-badge sheriff">${esc(l.sheriffNumber)}</span>
+          <span class="detail-badge sale-date">${formatDate(l.saleDate)}</span>
+          ${daysBadgeHtml}
+        </div>
+      </div>
+
+      <!-- Deal Summary -->
+      <div class="detail-section">
+        <div class="detail-section-title">Deal Summary</div>
+        <div class="detail-financial">
+          <div class="fin-card">
+            <div class="fin-card-label">Min Bid</div>
+            <div class="fin-card-value" style="color:var(--gold)">${bidStr}</div>
+            <div class="fin-card-sub">Minimum you'd pay at auction</div>
+          </div>
+          <div class="fin-card">
+            <div class="fin-card-label">Est. Market Value</div>
+            <div class="fin-card-value">${emvStr}</div>
+            <div class="fin-card-sub">${l.county ? esc(l.county) + ' Co. ratio: ' + ratioStr : '--'}</div>
+          </div>
+          <div class="fin-card full-width">
+            <div class="fin-card-label">Potential Upside</div>
+            <div class="fin-card-value" style="color:${upsideColor}">${upsideStr}</div>
+            <div class="fin-card-sub" style="color:${upsideColor}">${pctStr} return on bid</div>
+            ${dealBarHtml}
+          </div>
+        </div>
+      </div>
+
+      <!-- Tax Assessment -->
+      <div class="detail-section">
+        <div class="detail-section-title">Tax Assessment</div>
+        <div class="detail-financial">
+          <div class="fin-card">
+            <div class="fin-card-label">Assessed Total</div>
+            <div class="fin-card-value" style="font-size:15px">${assessedStr}</div>
+            <div class="fin-card-sub">Land: ${landStr} / Impr: ${imprStr}</div>
+          </div>
+          <div class="fin-card">
+            <div class="fin-card-label">Equalization Ratio</div>
+            <div class="fin-card-value" style="font-size:15px">${ratioStr}</div>
+            <div class="fin-card-sub">${l.county ? esc(l.county) + ' County' : '--'}</div>
+          </div>
+          ${judgmentHtml}
+        </div>
+      </div>
+
+      <!-- Property Details -->
+      <div class="detail-section">
+        <div class="detail-section-title">Property</div>
+        <div class="detail-props">
+          <div class="detail-prop">
+            <div class="detail-prop-label">Lot Size</div>
+            <div class="detail-prop-value">${l.lotSize || '--'}</div>
+          </div>
+          <div class="detail-prop">
+            <div class="detail-prop-label">Year Built</div>
+            <div class="detail-prop-value">${l.yearBuilt || '--'}</div>
+          </div>
+          <div class="detail-prop">
+            <div class="detail-prop-label">Class</div>
+            <div class="detail-prop-value">${l.propertyClass || '--'}</div>
+          </div>
+          <div class="detail-prop">
+            <div class="detail-prop-label">Building</div>
+            <div class="detail-prop-value">${l.buildingDesc ? decodeBuildingDesc(l.buildingDesc) + ' <span style="color:var(--muted);font-size:10px">(' + esc(l.buildingDesc) + ')</span>' : '--'}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Street View -->
+      <div class="detail-section">
+        <div class="detail-section-title">Street View</div>
+        ${svImg}
+      </div>
+
+      <!-- Nearby Places -->
+      <div class="detail-section">
+        <div class="detail-section-title">Nearby</div>
+        <div class="nearby-tabs">
+          <button class="nearby-tab active" data-ptype="school" onclick="window.__loadNearby('${l.id}','school',this)">Schools</button>
+          <button class="nearby-tab" data-ptype="supermarket" onclick="window.__loadNearby('${l.id}','supermarket',this)">Grocery</button>
+          <button class="nearby-tab" data-ptype="transit_station" onclick="window.__loadNearby('${l.id}','transit_station',this)">Transit</button>
+          <button class="nearby-tab" data-ptype="park" onclick="window.__loadNearby('${l.id}','park',this)">Parks</button>
+        </div>
+        <div id="nearby-results">
+          <div style="color:var(--muted);font-size:12px;padding:8px 0">Loading nearby schools...</div>
+        </div>
+      </div>
+
+      <!-- External Links -->
+      <div class="detail-section">
+        <div class="detail-section-title">External Links</div>
+        <div class="ext-links">
+          <a href="${civilViewLink}" target="_blank" rel="noopener" class="ext-link">
+            View on CivilView
+            <span class="ext-link-arrow">&rarr;</span>
+          </a>
+          <a href="${zillowLink}" target="_blank" rel="noopener" class="ext-link">
+            Search on Zillow
+            <span class="ext-link-arrow">&rarr;</span>
+          </a>
+          <a href="${redfinLink}" target="_blank" rel="noopener" class="ext-link">
+            Search on Redfin
+            <span class="ext-link-arrow">&rarr;</span>
+          </a>
+          <a href="${countyTaxLink}" target="_blank" rel="noopener" class="ext-link">
+            County Tax Records
+            <span class="ext-link-arrow">&rarr;</span>
+          </a>
+          <a href="${femaLink}" target="_blank" rel="noopener" class="ext-link">
+            FEMA Flood Map
+            <span class="ext-link-arrow">&rarr;</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Parties -->
+      <div class="detail-section">
+        <div class="detail-section-title">Parties</div>
+        <div style="margin-bottom:8px">
+          <div style="font-size:11px;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;font-weight:500">Plaintiff</div>
+          <div style="font-size:12px;line-height:1.4">${esc(l.plaintiff)}</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;font-weight:500">Defendant</div>
+          <div style="font-size:12px;line-height:1.4">${esc(l.defendant)}</div>
+        </div>
+      </div>
+
+      <!-- AI Advisor -->
+      <div class="detail-section">
+        <div class="detail-section-title">AI Advisor</div>
+        <button class="gemini-btn" id="gemini-ask-btn" onclick="window.__askGemini('${l.id}')">
+          <span class="gemini-icon">&#10024;</span>
+          Ask Gemini
+        </button>
+        <div id="gemini-response"></div>
+      </div>
+
+      <!-- Disclaimer -->
+      <div class="detail-section" style="margin-top:8px;padding:10px 12px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px">
+        <div style="font-size:10px;color:var(--text-tertiary);line-height:1.5">Est. Market Value is based on the 2025 county-level average Director's Ratio from the NJ Division of Taxation. Individual municipalities vary. This is not an appraisal.</div>
+      </div>
+    `;
+
+    // Auto-load nearby schools
+    if (l.lat && l.lng) {
+      loadNearbyPlaces(l.id, 'school');
+    }
+
+    // Resize map
+    if (gmap) setTimeout(() => google.maps.event.trigger(gmap, 'resize'), 100);
+  }
+
+  function closeDetailPanel() {
+    els.detailPanel.classList.remove('open');
+    els.appLayout.classList.remove('detail-open');
+
+    // Remove highlight pin
+    if (highlightPin) {
+      highlightPin.setMap(null);
+      highlightPin = null;
+    }
+
+    activeListingId = null;
+    els.tableBody.querySelectorAll('tr').forEach(tr => tr.classList.remove('active-row'));
+    if (infoWindow) infoWindow.close();
+    if (gmap) setTimeout(() => google.maps.event.trigger(gmap, 'resize'), 100);
+  }
+
+  // -----------------------------------------------------------------------
+  // Nearby Places
+  // -----------------------------------------------------------------------
+  const nearbyCache = {};
+
+  async function loadNearbyPlaces(listingId, placeType) {
+    const listing = allListings.find(l => l.id === listingId);
+    if (!listing || !listing.lat || !listing.lng) return;
+
+    const cacheKey = `${listingId}_${placeType}`;
+    const resultsDiv = document.getElementById('nearby-results');
+
+    if (nearbyCache[cacheKey]) {
+      renderNearbyResults(nearbyCache[cacheKey], listing, resultsDiv);
+      return;
+    }
+
+    resultsDiv.innerHTML = `<div style="color:var(--muted);font-size:12px;padding:8px 0">Loading...</div>`;
+
+    try {
+      const resp = await fetch(`/api/places?lat=${listing.lat}&lng=${listing.lng}&type=${placeType}&radius=1609`);
+      const data = await resp.json();
+      nearbyCache[cacheKey] = data.results || [];
+      renderNearbyResults(nearbyCache[cacheKey], listing, resultsDiv);
+    } catch (err) {
+      resultsDiv.innerHTML = `<div style="color:var(--muted);font-size:12px;padding:8px 0">Failed to load nearby places</div>`;
+    }
+  }
+
+  function renderNearbyResults(places, listing, container) {
+    if (!places.length) {
+      container.innerHTML = `<div style="color:var(--muted);font-size:12px;padding:8px 0">None found within 1 mile</div>`;
+      return;
+    }
+
+    const icons = {
+      school: '\uD83C\uDFEB',
+      supermarket: '\uD83D\uDED2',
+      transit_station: '\uD83D\uDE89',
+      park: '\uD83C\uDF33',
+    };
+
+    const html = places.slice(0, 8).map(p => {
+      let dist = '--';
+      if (p.lat && p.lng && window.google) {
+        const d = google.maps.geometry.spherical.computeDistanceBetween(
+          new google.maps.LatLng(listing.lat, listing.lng),
+          new google.maps.LatLng(p.lat, p.lng)
+        );
+        dist = d < 1609 ? `${Math.round(d * 3.28084).toLocaleString()} ft` : `${(d / 1609.34).toFixed(1)} mi`;
+      }
+
+      const icon = Object.entries(icons).find(([k]) => (p.types || []).includes(k));
+
+      return `<li class="nearby-item">
+        <span class="nearby-icon">${icon ? icon[1] : '\uD83D\uDCCD'}</span>
+        <span class="nearby-name" title="${esc(p.name)}">${esc(p.name)}</span>
+        <span class="nearby-dist">${dist}</span>
+      </li>`;
+    }).join('');
+
+    container.innerHTML = `<ul class="nearby-list">${html}</ul>`;
+  }
+
+  window.__loadNearby = function(listingId, placeType, btn) {
+    // Update active tab
+    btn.closest('.nearby-tabs').querySelectorAll('.nearby-tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    loadNearbyPlaces(listingId, placeType);
+  };
+
+  // -----------------------------------------------------------------------
+  // Street View Modal
+  // -----------------------------------------------------------------------
+  window.__openStreetView = function(lat, lng) {
+    if (!window.google || !window.google.maps) return;
+
+    els.svModal.classList.add('open');
+
+    // Create Street View panorama inside modal
+    const panorama = new google.maps.StreetViewPanorama(
+      els.svModalInner,
+      {
+        position: { lat, lng },
+        pov: { heading: 0, pitch: 0 },
+        zoom: 1,
+        addressControl: true,
+        linksControl: true,
+        panControl: true,
+        enableCloseButton: false,
+      }
+    );
+
+    // Check status
+    const sv = new google.maps.StreetViewService();
+    sv.getPanorama({ location: { lat, lng }, radius: 50 }, (data, status) => {
+      if (status !== 'OK') {
+        els.svModalInner.innerHTML = `
+          <button class="sv-modal-close" id="sv-modal-close-inner" onclick="window.__closeStreetView()">&times;</button>
+          <div style="display:flex;align-items:center;justify-content:center;height:100%;color:#71717a;font-size:16px;background:#09090b">No Street View imagery available for this location</div>
+        `;
+      }
+    });
+  };
+
+  window.__closeStreetView = function() {
+    els.svModal.classList.remove('open');
+    els.svModalInner.innerHTML = '<button class="sv-modal-close" id="sv-modal-close">&times;</button>';
+  };
+
+  els.svModalClose.addEventListener('click', window.__closeStreetView);
+  els.svModal.addEventListener('click', (e) => {
+    if (e.target === els.svModal) window.__closeStreetView();
+  });
+
+  // -----------------------------------------------------------------------
+  // Stats
+  // -----------------------------------------------------------------------
+  function updateStats() {
+    const total = allListings.length;
+    const showing = filteredListings.length;
+
+    els.statShowing.textContent = `${showing.toLocaleString()} / ${total.toLocaleString()}`;
+
+    // County breakdown
+    const countyCounts = {};
+    filteredListings.forEach(l => {
+      countyCounts[l.county] = (countyCounts[l.county] || 0) + 1;
+    });
+
+    // Show top counties (sorted by count desc), collapse rest
+    const sorted = allCounties
+      .filter(c => countyCounts[c])
+      .sort((a, b) => (countyCounts[b] || 0) - (countyCounts[a] || 0));
+
+    els.statCounties.innerHTML = sorted.slice(0, 6).map(county => {
+      const color = countyColorMap[county] || '#888';
+      return `<div class="stat-row">
+        <span class="stat-label">${esc(county)}</span>
+        <span class="stat-value" style="color:${color}">${(countyCounts[county] || 0).toLocaleString()}</span>
+      </div>`;
+    }).join('');
+
+    if (sorted.length > 6) {
+      const rest = sorted.slice(6).reduce((s, c) => s + (countyCounts[c] || 0), 0);
+      els.statCounties.innerHTML += `<div class="stat-row"><span class="stat-label">${sorted.length - 6} more</span><span class="stat-value" style="color:var(--muted)">${rest.toLocaleString()}</span></div>`;
+    }
+
+    // Stat bar
+    els.statBar.innerHTML = '';
+    if (showing > 0) {
+      sorted.forEach(county => {
+        const pct = ((countyCounts[county] || 0) / showing) * 100;
+        if (pct > 0) {
+          const div = document.createElement('div');
+          div.style.width = pct + '%';
+          div.style.background = countyColorMap[county] || '#888';
+          els.statBar.appendChild(div);
+        }
+      });
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Event listeners
+  // -----------------------------------------------------------------------
+  function bindEvents() {
+    // County toggle all
+    els.countyToggleBtn.addEventListener('click', () => {
+      const allSelected = allCounties.every(c => selectedCounties.has(c));
+      if (allSelected) {
+        selectedCounties.clear();
+      } else {
+        allCounties.forEach(c => selectedCounties.add(c));
+      }
+      updateCountyToggleLabel();
+      els.countyFilters.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        const county = cb.closest('.county-check').dataset.county;
+        cb.checked = selectedCounties.has(county);
+      });
+      applyFilters();
+    });
+
+    let searchTimer;
+    els.searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(applyFilters, 200);
+    });
+
+    els.dateFrom.addEventListener('change', applyFilters);
+    els.dateTo.addEventListener('change', applyFilters);
+
+    let upsetTimer;
+    els.upsetMin.addEventListener('input', () => { clearTimeout(upsetTimer); upsetTimer = setTimeout(applyFilters, 300); });
+    els.upsetMax.addEventListener('input', () => { clearTimeout(upsetTimer); upsetTimer = setTimeout(applyFilters, 300); });
+
+    let estValueTimer;
+    els.estValueMin.addEventListener('input', () => { clearTimeout(estValueTimer); estValueTimer = setTimeout(applyFilters, 300); });
+    els.estValueMax.addEventListener('input', () => { clearTimeout(estValueTimer); estValueTimer = setTimeout(applyFilters, 300); });
+
+    els.upsideFilter.addEventListener('change', applyFilters);
+
+    let upsidePctTimer;
+    els.upsidePctMin.addEventListener('input', () => { clearTimeout(upsidePctTimer); upsidePctTimer = setTimeout(applyFilters, 300); });
+    els.upsidePctMax.addEventListener('input', () => { clearTimeout(upsidePctTimer); upsidePctTimer = setTimeout(applyFilters, 300); });
+
+    let lotTimer;
+    els.lotMin.addEventListener('input', () => { clearTimeout(lotTimer); lotTimer = setTimeout(applyFilters, 300); });
+    els.lotMax.addEventListener('input', () => { clearTimeout(lotTimer); lotTimer = setTimeout(applyFilters, 300); });
+
+    let yearTimer;
+    els.yearMin.addEventListener('input', () => { clearTimeout(yearTimer); yearTimer = setTimeout(applyFilters, 300); });
+    els.yearMax.addEventListener('input', () => { clearTimeout(yearTimer); yearTimer = setTimeout(applyFilters, 300); });
+
+    let citySearchTimer;
+    els.citySearch.addEventListener('input', () => {
+      clearTimeout(citySearchTimer);
+      citySearchTimer = setTimeout(() => {
+        renderCityItems(getCityCountsFromAll());
+      }, 150);
+    });
+
+    els.cityToggleBtn.addEventListener('click', () => {
+      const allSelected = allCities.every(c => selectedCities.has(c));
+      if (allSelected) {
+        selectedCities.clear();
+      } else {
+        allCities.forEach(c => selectedCities.add(c));
+      }
+      updateCityToggleLabel();
+      renderCityItems(getCityCountsFromAll());
+      applyFilters();
+    });
+
+    els.clearBtn.addEventListener('click', () => {
+      // Clear starred filter
+      showStarredOnly = false;
+      const sCb = document.getElementById('starred-filter-cb');
+      if (sCb) sCb.checked = false;
+
+      // Re-select all counties
+      allCounties.forEach(c => selectedCounties.add(c));
+      updateCountyToggleLabel();
+      els.countyFilters.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = true);
+      els.searchInput.value = '';
+      const dates = allListings.map(l => l.saleDate).filter(Boolean).sort();
+      if (dates.length) {
+        els.dateFrom.value = dates[0];
+        els.dateTo.value = dates[dates.length - 1];
+      } else {
+        els.dateFrom.value = '';
+        els.dateTo.value = '';
+      }
+      els.upsetMin.value = '';
+      els.upsetMax.value = '';
+      els.estValueMin.value = '';
+      els.estValueMax.value = '';
+      els.upsideFilter.value = 'all';
+      els.upsidePctMin.value = '';
+      els.upsidePctMax.value = '';
+      els.lotMin.value = '';
+      els.lotMax.value = '';
+      els.yearMin.value = '';
+      els.yearMax.value = '';
+      els.citySearch.value = '';
+      allCities.forEach(c => selectedCities.add(c));
+      allPropertyClasses.forEach(c => selectedPropertyClasses.add(c));
+      updateCityToggleLabel();
+      renderCityItems(getCityCountsFromAll());
+      // Re-check all property class checkboxes
+      els.propClassList.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = true);
+      applyFilters();
+    });
+
+    // Starred filter
+    const starredCb = document.getElementById('starred-filter-cb');
+    if (starredCb) {
+      starredCb.addEventListener('change', () => {
+        showStarredOnly = starredCb.checked;
+        applyFilters();
+      });
+    }
+
+    // Export CSV
+    const exportBtn = document.getElementById('export-csv-btn');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', exportCSV);
+    }
+
+    // Table sort
+    document.querySelectorAll('thead th[data-key]').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.key;
+        if (sortKey === key) {
+          sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          sortKey = key;
+          sortDir = 'asc';
+        }
+        sortListings();
+        renderTable();
+      });
+    });
+
+    // Detail panel close
+    els.detailCloseBtn.addEventListener('click', closeDetailPanel);
+
+    // Keyboard: Escape closes detail panel
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (els.svModal.classList.contains('open')) {
+          window.__closeStreetView();
+        } else if (els.detailPanel.classList.contains('open')) {
+          closeDetailPanel();
+        }
+      }
+    });
+
+    // Sidebar collapse toggle
+    const sidebarToggle = document.getElementById('sidebar-toggle');
+    if (sidebarToggle) {
+      sidebarToggle.addEventListener('click', () => {
+        els.appLayout.classList.toggle('sidebar-collapsed');
+        if (gmap) setTimeout(() => google.maps.event.trigger(gmap, 'resize'), 150);
+      });
+    }
+
+    // Handle window resize for map
+    window.addEventListener('resize', () => {
+      if (gmap) setTimeout(() => google.maps.event.trigger(gmap, 'resize'), 100);
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Summary strip
+  // -----------------------------------------------------------------------
+  function updateSummaryStrip() {
+    const strip = document.getElementById('summary-strip');
+    if (!strip) return;
+
+    if (filteredListings.length === 0) {
+      strip.innerHTML = '';
+      return;
+    }
+
+    // 1. Median Bid
+    const bids = filteredListings.map(l => l.upsetAmount).filter(v => v != null).sort((a, b) => a - b);
+    let medianBid = '--';
+    if (bids.length > 0) {
+      const mid = Math.floor(bids.length / 2);
+      medianBid = '$' + fmtNum(bids.length % 2 !== 0 ? bids[mid] : Math.round((bids[mid - 1] + bids[mid]) / 2));
+    }
+
+    // 2. Avg Upside %
+    const pcts = filteredListings.map(l => getUpsidePct(l)).filter(v => v != null);
+    let avgPctStr = '--';
+    let avgPctColor = 'var(--muted)';
+    if (pcts.length > 0) {
+      const avg = pcts.reduce((s, v) => s + v, 0) / pcts.length;
+      avgPctStr = (avg >= 0 ? '+' : '') + Math.round(avg) + '%';
+      avgPctColor = avg >= 0 ? 'var(--green)' : 'var(--red)';
+    }
+
+    // 3. Best Deal (highest upside %)
+    let bestHtml = '<span style="color:var(--muted)">--</span>';
+    let bestId = null;
+    let bestPct = -Infinity;
+    filteredListings.forEach(l => {
+      const p = getUpsidePct(l);
+      if (p != null && p > bestPct) { bestPct = p; bestId = l.id; }
+    });
+    if (bestId != null) {
+      const bestListing = allListings.find(l => l.id === bestId);
+      bestHtml = `<span style="color:var(--green)">+${Math.round(bestPct)}%</span>`;
+      const bestAddr = bestListing ? (bestListing.address || '').slice(0, 25) : '';
+      strip.__bestId = bestId;
+    }
+
+    // 4. Soonest Sale
+    let soonHtml = '<span style="color:var(--muted)">--</span>';
+    let soonId = null;
+    let soonDays = Infinity;
+    filteredListings.forEach(l => {
+      const d = getDaysUntilSale(l);
+      if (d != null && d >= 0 && d < soonDays) { soonDays = d; soonId = l.id; }
+    });
+    if (soonId != null) {
+      const sColor = soonDays <= 7 ? 'var(--red)' : soonDays <= 21 ? 'var(--gold)' : 'var(--text)';
+      soonHtml = `<span style="color:${sColor}">${soonDays}d</span>`;
+    }
+
+    const bestListing = bestId ? allListings.find(l => l.id === bestId) : null;
+    const soonListing = soonId ? allListings.find(l => l.id === soonId) : null;
+
+    strip.innerHTML = `
+      <div class="summary-card">
+        <div class="summary-card-label">Median Bid</div>
+        <div class="summary-card-value">${medianBid}</div>
+        <div class="summary-card-sub">${bids.length} with bids</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-card-label">Avg Upside</div>
+        <div class="summary-card-value" style="color:${avgPctColor}">${avgPctStr}</div>
+        <div class="summary-card-sub">${pcts.length} with data</div>
+      </div>
+      <div class="summary-card clickable" id="best-deal-card">
+        <div class="summary-card-label">Best Deal</div>
+        <div class="summary-card-value">${bestHtml}</div>
+        <div class="summary-card-sub">${bestListing ? esc(bestListing.address).slice(0, 28) : '--'}</div>
+      </div>
+      <div class="summary-card clickable" id="soonest-sale-card">
+        <div class="summary-card-label">Soonest Sale</div>
+        <div class="summary-card-value">${soonHtml}</div>
+        <div class="summary-card-sub">${soonListing ? esc(soonListing.address).slice(0, 28) : '--'}</div>
+      </div>
+    `;
+
+    // Bind clickable cards
+    if (bestId) {
+      document.getElementById('best-deal-card').addEventListener('click', () => selectListing(bestId, 'table'));
+    }
+    if (soonId) {
+      document.getElementById('soonest-sale-card').addEventListener('click', () => selectListing(soonId, 'table'));
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // CSV Export
+  // -----------------------------------------------------------------------
+  function exportCSV() {
+    const csvEsc = (val) => {
+      if (val == null) return '';
+      const s = String(val);
+      if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    };
+
+    const headers = ['County','Address','City','State','ZIP','Type','Min Bid','Est. Market Value','Upside','Upside %','Sale Date','Days Until Sale','Lot Size','Sheriff #','Plaintiff','Defendant'];
+    const rows = filteredListings.map(l => {
+      const emv = getEstMarketValue(l);
+      const upside = getPotentialUpside(l);
+      const pct = getUpsidePct(l);
+      const days = getDaysUntilSale(l);
+      return [
+        l.county,
+        l.address,
+        l.city,
+        l.state,
+        l.zip,
+        l.propertyClass,
+        l.upsetAmount,
+        emv,
+        upside,
+        pct != null ? Math.round(pct) : null,
+        l.saleDate,
+        days,
+        l.lotSize,
+        l.sheriffNumber,
+        l.plaintiff,
+        l.defendant,
+      ].map(csvEsc).join(',');
+    });
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const date = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `foreclosures-${date}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // -----------------------------------------------------------------------
+  // AI Advisor (Gemini)
+  // -----------------------------------------------------------------------
+  const geminiCache = {};
+
+  const GEMINI_SYSTEM_PROMPT = `You are a senior real estate investment advisor with 20+ years specializing in New Jersey sheriff sale foreclosures. You have deep expertise in NJ property law, title searches, redemption periods, auction mechanics, and hyperlocal NJ market knowledge — you know every municipality, school district, flood zone, and neighborhood trend.
+
+Your role is to give investors a concise, brutally honest, actionable analysis of a specific foreclosure listing. You MUST reference the specific data points provided — lot size, building type, year built, location, parties involved — not just the financials.
+
+Format your response with these exact section headers using markdown ### headings:
+
+### Deal Rating
+Rate exactly one of: **STRONG BUY**, **BUY**, **HOLD/RESEARCH**, or **AVOID**. Follow with 2-3 sentences explaining your reasoning, referencing specific numbers.
+
+### Value Analysis
+- Analyze the spread between min bid and est. market value. State the upside $ and %.
+- Critically evaluate whether the equalization ratio estimate is reliable for this specific municipality. Some NJ towns have ratios that lag real market conditions — flag if this is one of them.
+- If court judgment is available, compare it to the bid and explain the implications (deficiency judgment risk, lender motivation).
+- If court judgment is NULL, explicitly flag this as a significant data gap — the actual debt could exceed market value.
+- Reference the assessed land vs improvement split — a high land-to-improvement ratio suggests teardown/redevelopment potential.
+
+### Property Profile
+- Comment on the building type (e.g., "2-story single family with 1-car garage is the most liquid residential type for resale").
+- Note the lot size relative to the area — is 0.3 acres large or small for this municipality?
+- Assess the age of the building and what that implies for major systems (roof, HVAC, plumbing, foundation). A 1960s home likely needs $30-50K+ in deferred maintenance.
+- If property class is residential, note rental income potential for the area.
+
+### Key Risks
+List 3-5 specific, concrete risks for THIS property. You MUST consider ALL of the following and include any that apply:
+- Missing data gaps (null judgment, missing assessments)
+- Title complexity — note the plaintiff (servicer vs original lender) and "ET AL" in defendant (multiple parties = potential title issues)
+- NJ 10-day right of redemption for owner-occupied residential
+- Property age and likely condition issues
+- Environmental/flood concerns specific to this municipality
+- Tax sale certificates, municipal liens, water/sewer arrears common in this county
+- Market liquidity in this specific town — how fast do homes sell here?
+
+### Opportunities
+What specifically makes this property attractive? You MUST address:
+- Equity spread in dollar terms
+- Lot size and any development/subdivision potential
+- Building type and demand (SFH is most liquid, multi-family has rental upside)
+- Location factors: commuter access, school district quality, neighborhood trajectory
+- Renovation ROI potential — what could this property sell for fully renovated?
+- Compare the min bid to rough rental yields in this area
+
+### Next Steps
+List 4-6 specific, concrete due diligence actions. Be hyper-specific to NJ:
+1. Always include: "Run a title search at ${'{county}'} County Clerk's office or via NJParcels.com"
+2. Always include: "Check for outstanding municipal liens — call ${'{county}'} County tax office and the municipal clerk in [city]"
+3. Include relevant items: drive-by inspection, FEMA flood map check (specific to coastal/river towns), check tax sale certificate status, verify occupancy, review comparable sales within 0.5 miles on Redfin/Zillow
+4. If no judgment amount: "Contact plaintiff's attorney to obtain the judgment amount before bidding"
+
+Rules:
+- Keep total response under 450 words
+- Use EVERY data point provided — lot size, building desc, year built, parties, all financial figures
+- If critical data is missing, treat it as a yellow/red flag, not a footnote
+- Never say "I" — speak as direct advisory guidance
+- Do not repeat the full address — jump straight into analysis
+- Be specific to this NJ municipality, not generic advice that could apply anywhere
+- Bold key numbers and ratings for scannability`;
+
+  function buildGeminiPrompt(l) {
+    const emv = getEstMarketValue(l);
+    const upside = getPotentialUpside(l);
+    const pct = getUpsidePct(l);
+    const days = getDaysUntilSale(l);
+    const ratio = l.county ? COUNTY_EQ_RATIOS[l.county] : null;
+    const decoded = decodeBuildingDesc(l.buildingDesc);
+
+    return `PROPERTY DATA:
+Address: ${l.address}, ${l.city}, NJ ${l.zip}
+County: ${l.county}
+Sheriff #: ${l.sheriffNumber}
+Sale Date: ${l.saleDate || 'Unknown'}${days != null ? ` (${days} days from now)` : ''}
+
+FINANCIAL:
+Min Bid (Upset Amount): ${l.upsetAmount != null ? '$' + fmtNum(l.upsetAmount) : 'Not available'}
+Court Judgment: ${l.judgment != null ? '$' + fmtNum(l.judgment) : 'Not available'}
+Assessed Total: ${l.assessedTotal != null ? '$' + fmtNum(l.assessedTotal) : 'Not available'}
+  - Land: ${l.assessedLand != null ? '$' + fmtNum(l.assessedLand) : 'N/A'}
+  - Improvements: ${l.assessedImprovement != null ? '$' + fmtNum(l.assessedImprovement) : 'N/A'}
+County Equalization Ratio: ${ratio ? (ratio * 100).toFixed(1) + '%' : 'N/A'}
+Est. Market Value (assessed / ratio): ${emv != null ? '$' + fmtNum(emv) : 'Cannot compute'}
+Potential Upside: ${upside != null ? (upside >= 0 ? '+$' : '-$') + fmtNum(Math.abs(upside)) : 'N/A'}
+Upside %: ${pct != null ? Math.round(pct) + '%' : 'N/A'}
+
+PROPERTY:
+Class: ${l.propertyClass || 'Unknown'}
+Building: ${decoded || 'Unknown'}${l.buildingDesc ? ' (' + l.buildingDesc + ')' : ''}
+Lot Size: ${l.lotSize || 'Unknown'}${l.lotSqFt ? ' (' + fmtNum(l.lotSqFt) + ' sq ft)' : ''}
+Year Built: ${l.yearBuilt || 'Unknown'}
+
+PARTIES:
+Plaintiff: ${l.plaintiff || 'Unknown'}
+Defendant: ${l.defendant || 'Unknown'}
+
+Provide your investment analysis.`;
+  }
+
+  function renderGeminiMarkdown(text) {
+    return text
+      .replace(/### (.+)/g, '<h3>$1</h3>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/^\- (.+)$/gm, '<li>$1</li>')
+      .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
+      .replace(/(<li>.*<\/li>\n?)+/g, (match) => {
+        return '<ul>' + match + '</ul>';
+      })
+      .replace(/\n{2,}/g, '</p><p>')
+      .replace(/\n/g, '<br>')
+      .replace(/^/, '<p>')
+      .replace(/$/, '</p>')
+      .replace(/<p><h3>/g, '<h3>')
+      .replace(/<\/h3><\/p>/g, '</h3>')
+      .replace(/<p><ul>/g, '<ul>')
+      .replace(/<\/ul><\/p>/g, '</ul>')
+      .replace(/<p><\/p>/g, '')
+      .replace(/<p><br>/g, '<p>')
+      .replace(/<br><\/p>/g, '</p>');
+  }
+
+  window.__askGemini = async function(listingId) {
+    const listing = allListings.find(l => l.id === listingId);
+    if (!listing) return;
+
+    const btn = document.getElementById('gemini-ask-btn');
+    const responseDiv = document.getElementById('gemini-response');
+    if (!btn || !responseDiv) return;
+
+    if (!geminiEnabled) {
+      responseDiv.innerHTML = '<div class="gemini-response" style="color:var(--muted)">Set GEMINI_API_KEY to enable AI analysis.</div>';
+      return;
+    }
+
+    // Check cache
+    if (geminiCache[listingId]) {
+      responseDiv.innerHTML = '<div class="gemini-response">' + renderGeminiMarkdown(geminiCache[listingId]) + '</div>';
+      return;
+    }
+
+    // Show loading
+    btn.disabled = true;
+    btn.innerHTML = '<span class="gemini-icon">&#10024;</span> Analyzing...';
+    responseDiv.innerHTML = '<div class="gemini-loading"><div class="dot-pulse"><span></span><span></span><span></span></div>Gemini is analyzing this property...</div>';
+
+    try {
+      const prompt = buildGeminiPrompt(listing);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 90000);
+      const resp = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT.replace('${\'county\'}', listing.county || 'the') }] },
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 2048,
+          }
+        })
+      });
+      clearTimeout(timeout);
+
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || `API error ${resp.status}`);
+      const fullText = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
+
+      if (!fullText) throw new Error('No response from Gemini');
+      geminiCache[listingId] = fullText;
+      responseDiv.innerHTML = '<div class="gemini-response">' + renderGeminiMarkdown(fullText) + '</div>';
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        responseDiv.innerHTML = `<div class="gemini-response" style="color:var(--red)">Request timed out — try again.</div>`;
+      } else {
+        responseDiv.innerHTML = `<div class="gemini-response" style="color:var(--red)">Failed to get analysis: ${esc(err.message)}</div>`;
+      }
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<span class="gemini-icon">&#10024;</span> Ask Gemini';
+    }
+  };
+
+  // -----------------------------------------------------------------------
+  // Style the Google Maps InfoWindow for dark theme
+  // -----------------------------------------------------------------------
+  function injectInfoWindowStyles() {
+    const style = document.createElement('style');
+    style.textContent = `
+      .gm-style-iw-d { overflow: auto !important; }
+      .gm-style-iw-c { background: #18181b !important; border-radius: 10px !important; padding: 0 !important; box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.06) !important; }
+      .gm-style-iw-tc::after { background: #18181b !important; }
+      .gm-style-iw-chr button { filter: invert(1) !important; }
+      .gm-style-iw { color: #fafafa !important; }
+      .gm-style-iw-d { padding: 14px 16px !important; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  injectInfoWindowStyles();
+
+  // Start
+  init();
+
+})();
+</script>
+</body>
+</html>
